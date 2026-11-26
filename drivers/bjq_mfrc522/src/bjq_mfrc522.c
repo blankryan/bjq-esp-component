@@ -169,6 +169,7 @@ static esp_err_t mfrc522_transceive(bjq_mfrc522_handle_t handle, const uint8_t *
     }
 
     if ((err_reg & (BJQ_MFRC522_ERR_BUFFER_OVFL | BJQ_MFRC522_ERR_PARITY | BJQ_MFRC522_ERR_PROTOCOL)) != 0U) {
+        ESP_LOGW(TAG, "Transceive error: ErrorReg=0x%02X", err_reg);
         return ESP_ERR_INVALID_RESPONSE;
     }
 
@@ -846,6 +847,7 @@ static esp_err_t mfrc522_mifare_transceive_ack(bjq_mfrc522_handle_t handle, cons
     }
 
     if (rx_len != 1U || valid_bits != 4U) {
+        ESP_LOGW(TAG, "MIFARE ACK unexpected frame: rx_len=%u, valid_bits=%u", (unsigned)rx_len, (unsigned)valid_bits);
         return ESP_ERR_INVALID_RESPONSE;
     }
 
@@ -932,6 +934,7 @@ esp_err_t bjq_mfrc522_mifare_authenticate(bjq_mfrc522_handle_t handle, bjq_mfrc5
         return err;
     }
     if ((err_reg & (BJQ_MFRC522_ERR_BUFFER_OVFL | BJQ_MFRC522_ERR_PARITY | BJQ_MFRC522_ERR_PROTOCOL)) != 0U) {
+        ESP_LOGW(TAG, "Transceive error: ErrorReg=0x%02X", err_reg);
         return ESP_ERR_INVALID_RESPONSE;
     }
 
@@ -972,6 +975,8 @@ esp_err_t bjq_mfrc522_mifare_read_block(bjq_mfrc522_handle_t handle, uint8_t blo
         return ESP_ERR_NOT_ALLOWED;
     }
     if (rx_len != sizeof(rx_buf) || valid_bits != 0U) {
+        ESP_LOGW(TAG, "MIFARE read unexpected frame on block %u: rx_len=%u, valid_bits=%u", (unsigned)block_addr,
+                 (unsigned)rx_len, (unsigned)valid_bits);
         return ESP_ERR_INVALID_RESPONSE;
     }
 

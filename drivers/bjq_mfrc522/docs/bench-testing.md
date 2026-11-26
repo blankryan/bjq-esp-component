@@ -4,8 +4,8 @@ This document tracks real-hardware and Wokwi verification results for `bjq_mfrc5
 
 ## Test Environment Notes
 
-- **Wokwi (`test_apps/` & `examples/basic`):** Both apps include `wokwi.toml` (`build/flasher_args.json`) and `diagram.json` wired with `board-esp32-s3-devkitc-1` + `board-mfrc522` (`GPIO2=MISO`, `GPIO4=MOSI`, `GPIO5=SCK`, `GPIO6=SDA/CS`, `3.3V`, `GND`) to verify Unity unit tests, SPI2 register I/O, `VersionReg` probing, and simulated ISO/IEC 14443-3A card UID reads.
-- **Real Hardware:** Recommended before `1.0.0` (or production deployment) to confirm physical RF range, antenna tuning (`bjq_mfrc522_set_rx_gain()`), 7-/10-byte cascade cards, and physical SPI signal integrity across PCB/breadboard setups.
+- **Wokwi (`test_apps/` & `examples/basic`):** Both apps include `wokwi.toml` (`build/flasher_args.json`) and `diagram.json` wired with `board-esp32-s3-devkitc-1` + `board-mfrc522` (`GPIO2=MISO`, `GPIO4=MOSI`, `GPIO5=SCK`, `GPIO6=SDA/CS`, `3.3V`, `GND`) to verify Unity unit tests, SPI2 register I/O, `VersionReg` probing, simulated ISO/IEC 14443-3A UID/SAK detection, `PCD_MFAuthent`, and `stop_crypto()`. **Simulator limitation:** Wokwi's built-in `board-mfrc522` does not emulate MIFARE Classic 16-byte block memory (returns empty FIFO `rx_len=0` on `MF_READ` `0x30`), so real physical hardware is required to verify live block read/write.
+- **Real Hardware:** Required to verify live MIFARE Classic block read/write (`0x30`/`0xA0`), physical RF range, antenna tuning (`bjq_mfrc522_set_rx_gain()`), 7-/10-byte cascade cards, and physical SPI signal integrity across PCB/breadboard setups.
 - **Run interactively before release:**
   ```bash
   python tools/bench_test.py --component drivers/bjq_mfrc522
