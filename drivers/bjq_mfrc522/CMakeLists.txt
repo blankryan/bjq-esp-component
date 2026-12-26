@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS
         "src/bjq_mfrc522.c"
+        "src/bjq_mfrc522_isodep.c"
     INCLUDE_DIRS
         "include"
     REQUIRES

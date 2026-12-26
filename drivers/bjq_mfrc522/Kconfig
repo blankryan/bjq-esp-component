@@ -24,4 +24,28 @@ menu "Bojaqu MFRC522 Configuration"
             0 = 18 dB, 1 = 23 dB, 2 = 18 dB, 3 = 23 dB,
             4 = 33 dB (datasheet default), 5 = 38 dB, 6 = 43 dB, 7 = 48 dB.
 
+    config BJQ_MFRC522_ISODEP_MAX_RETRIES
+        int "ISO-DEP maximum R(NAK)/DESELECT retry count"
+        default 3
+        range 1 10
+        help
+            Maximum number of block-level retries on timeout, CRC, or framing errors
+            during ISO/IEC 14443-4 (ISO-DEP) exchanges.
+
+    config BJQ_MFRC522_ISODEP_MAX_WTX_COUNT
+        int "ISO-DEP maximum S(WTX) waiting-time extensions per APDU"
+        default 10
+        range 1 50
+        help
+            Maximum number of S(WTX) frames accepted from a PICC during a single
+            ISO/IEC 14443-4 APDU transceive (for example during DESFire NVM writes).
+
+    config BJQ_MFRC522_ISODEP_MAX_FWT_MS
+        int "ISO-DEP maximum effective waiting time ceiling (ms)"
+        default 5000
+        range 100 30000
+        help
+            Upper bound in milliseconds applied to ATS-derived FWT and WTXM * FWT
+            timeout extensions during ISO/IEC 14443-4 exchanges.
+
 endmenu

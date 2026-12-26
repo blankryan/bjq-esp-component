@@ -15,6 +15,7 @@
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "bjq_mfrc522.h"
+#include "bjq_mfrc522_isodep_priv.h"
 #include "bjq_mfrc522_regs.h"
 
 static const char *TAG = "bjq_mfrc522";
@@ -91,9 +92,27 @@ static esp_err_t mfrc522_calc_crc(bjq_mfrc522_handle_t handle, const uint8_t *da
     return bjq_mfrc522_read_reg(handle, BJQ_MFRC522_REG_CRC_RESULT_H, &out_crc[1]);
 }
 
-static esp_err_t mfrc522_transceive(bjq_mfrc522_handle_t handle, const uint8_t *tx_data, size_t tx_len,
-                                    uint8_t *rx_data, size_t *rx_len, uint8_t *valid_bits, uint8_t rx_align,
-                                    bool check_crc)
+static esp_err_t mfrc522_restore_default_timer(bjq_mfrc522_handle_t handle)
+{
+    /* TAuto=1, f_timer = 13.56 MHz / (2*169 + 1) = 40 kHz (25 us/tick); reload=1000 -> 25 ms. */
+    esp_err_t err = bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_T_MODE, 0x80U);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_T_PRESCALER, 0xA9U);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_T_RELOAD_H, 0x03U);
+    if (err != ESP_OK) {
+        return err;
+    }
+    return bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_T_RELOAD_L, 0xE8U);
+}
+
+static esp_err_t mfrc522_transceive_ex(bjq_mfrc522_handle_t handle, const uint8_t *tx_data, size_t tx_len,
+                                       uint8_t *rx_data, size_t *rx_len, uint8_t *valid_bits, uint8_t rx_align,
+                                       bool check_crc, uint32_t timeout_ms, bool disable_hw_timer)
 {
     if (tx_data == NULL || tx_len == 0U || tx_len > BJQ_MFRC522_FIFO_SIZE) {
         return ESP_ERR_INVALID_ARG;
@@ -105,6 +124,13 @@ static esp_err_t mfrc522_transceive(bjq_mfrc522_handle_t handle, const uint8_t *
     esp_err_t err = bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_COMMAND, BJQ_MFRC522_CMD_IDLE);
     if (err != ESP_OK) {
         return err;
+    }
+
+    if (disable_hw_timer) {
+        err = bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_T_MODE, 0x00U);
+        if (err != ESP_OK) {
+            return err;
+        }
     }
 
     err = bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_COM_IRQ, BJQ_MFRC522_COM_IRQ_CLEAR_ALL);
@@ -137,7 +163,8 @@ static esp_err_t mfrc522_transceive(bjq_mfrc522_handle_t handle, const uint8_t *
         return err;
     }
 
-    int64_t deadline_us = esp_timer_get_time() + ((int64_t)handle->config.timeout_ms * 1000LL);
+    int64_t start_us = esp_timer_get_time();
+    int64_t deadline_us = start_us + ((int64_t)timeout_ms * 1000LL);
     bool completed = false;
     while (true) {
         uint8_t irq = 0;
@@ -149,16 +176,23 @@ static esp_err_t mfrc522_transceive(bjq_mfrc522_handle_t handle, const uint8_t *
             completed = true;
             break;
         }
-        if ((irq & BJQ_MFRC522_COM_IRQ_TIMER) != 0U) {
+        if (!disable_hw_timer && (irq & BJQ_MFRC522_COM_IRQ_TIMER) != 0U) {
             return ESP_ERR_TIMEOUT;
         }
-        if (esp_timer_get_time() >= deadline_us) {
+        int64_t now_us = esp_timer_get_time();
+        if (now_us >= deadline_us) {
+            (void)bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_COMMAND, BJQ_MFRC522_CMD_IDLE);
             return ESP_ERR_TIMEOUT;
         }
-        vTaskDelay(1);
+        if (disable_hw_timer && (now_us - start_us) < 2000LL) {
+            esp_rom_delay_us(250);
+        } else {
+            vTaskDelay(1);
+        }
     }
 
     if (!completed) {
+        (void)bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_COMMAND, BJQ_MFRC522_CMD_IDLE);
         return ESP_ERR_TIMEOUT;
     }
 
@@ -169,6 +203,7 @@ static esp_err_t mfrc522_transceive(bjq_mfrc522_handle_t handle, const uint8_t *
     }
 
     if ((err_reg & (BJQ_MFRC522_ERR_BUFFER_OVFL | BJQ_MFRC522_ERR_PARITY | BJQ_MFRC522_ERR_PROTOCOL)) != 0U) {
+        ESP_LOGW(TAG, "Transceive error: ErrorReg=0x%02X", err_reg);
         return ESP_ERR_INVALID_RESPONSE;
     }
 
@@ -233,6 +268,14 @@ static esp_err_t mfrc522_transceive(bjq_mfrc522_handle_t handle, const uint8_t *
     }
 
     return ESP_OK;
+}
+
+static esp_err_t mfrc522_transceive(bjq_mfrc522_handle_t handle, const uint8_t *tx_data, size_t tx_len,
+                                    uint8_t *rx_data, size_t *rx_len, uint8_t *valid_bits, uint8_t rx_align,
+                                    bool check_crc)
+{
+    return mfrc522_transceive_ex(handle, tx_data, tx_len, rx_data, rx_len, valid_bits, rx_align, check_crc,
+                                 handle->config.timeout_ms, false);
 }
 
 static esp_err_t mfrc522_reqa_or_wupa(bjq_mfrc522_handle_t handle, uint8_t cmd, bool *out_present)
@@ -302,6 +345,11 @@ esp_err_t bjq_mfrc522_init(const bjq_mfrc522_config_t *config, bjq_mfrc522_handl
 
     if (config->rst_io_num != GPIO_NUM_NC && !GPIO_IS_VALID_OUTPUT_GPIO(config->rst_io_num)) {
         ESP_LOGE(TAG, "Invalid RST GPIO: %d", (int)config->rst_io_num);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (config->rst_io_num != GPIO_NUM_NC && config->hw_reset_cb != NULL) {
+        ESP_LOGE(TAG, "rst_io_num and hw_reset_cb are mutually exclusive");
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -396,6 +444,22 @@ esp_err_t bjq_mfrc522_get_config(bjq_mfrc522_handle_t handle, bjq_mfrc522_config
     return ESP_OK;
 }
 
+esp_err_t bjq_mfrc522_set_hw_reset_cb(bjq_mfrc522_handle_t handle, bjq_mfrc522_hw_reset_cb_t cb, void *user_ctx)
+{
+    if (handle == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cb != NULL && handle->config.rst_io_num != GPIO_NUM_NC) {
+        ESP_LOGE(TAG, "Cannot set hw_reset_cb when native rst_io_num (%d) is configured",
+                 (int)handle->config.rst_io_num);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    handle->config.hw_reset_cb = cb;
+    handle->config.hw_reset_user_ctx = (cb != NULL) ? user_ctx : NULL;
+    return ESP_OK;
+}
+
 esp_err_t bjq_mfrc522_reset(bjq_mfrc522_handle_t handle)
 {
     if (handle == NULL) {
@@ -409,6 +473,17 @@ esp_err_t bjq_mfrc522_reset(bjq_mfrc522_handle_t handle)
         }
         esp_rom_delay_us(10);
         err = gpio_set_level(handle->config.rst_io_num, 1);
+        if (err != ESP_OK) {
+            return err;
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
+    } else if (handle->config.hw_reset_cb != NULL) {
+        esp_err_t err = handle->config.hw_reset_cb(true, handle->config.hw_reset_user_ctx);
+        if (err != ESP_OK) {
+            return err;
+        }
+        esp_rom_delay_us(10);
+        err = handle->config.hw_reset_cb(false, handle->config.hw_reset_user_ctx);
         if (err != ESP_OK) {
             return err;
         }
@@ -449,20 +524,7 @@ esp_err_t bjq_mfrc522_reset(bjq_mfrc522_handle_t handle)
     if (err != ESP_OK) {
         return err;
     }
-    /* TAuto=1, f_timer = 13.56 MHz / (2*169 + 1) = 40 kHz (25 us/tick); reload=1000 -> 25 ms. */
-    err = bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_T_MODE, 0x80U);
-    if (err != ESP_OK) {
-        return err;
-    }
-    err = bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_T_PRESCALER, 0xA9U);
-    if (err != ESP_OK) {
-        return err;
-    }
-    err = bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_T_RELOAD_H, 0x03U);
-    if (err != ESP_OK) {
-        return err;
-    }
-    err = bjq_mfrc522_write_reg(handle, BJQ_MFRC522_REG_T_RELOAD_L, 0xE8U);
+    err = mfrc522_restore_default_timer(handle);
     if (err != ESP_OK) {
         return err;
     }
@@ -846,6 +908,7 @@ static esp_err_t mfrc522_mifare_transceive_ack(bjq_mfrc522_handle_t handle, cons
     }
 
     if (rx_len != 1U || valid_bits != 4U) {
+        ESP_LOGW(TAG, "MIFARE ACK unexpected frame: rx_len=%u, valid_bits=%u", (unsigned)rx_len, (unsigned)valid_bits);
         return ESP_ERR_INVALID_RESPONSE;
     }
 
@@ -932,6 +995,7 @@ esp_err_t bjq_mfrc522_mifare_authenticate(bjq_mfrc522_handle_t handle, bjq_mfrc5
         return err;
     }
     if ((err_reg & (BJQ_MFRC522_ERR_BUFFER_OVFL | BJQ_MFRC522_ERR_PARITY | BJQ_MFRC522_ERR_PROTOCOL)) != 0U) {
+        ESP_LOGW(TAG, "Transceive error: ErrorReg=0x%02X", err_reg);
         return ESP_ERR_INVALID_RESPONSE;
     }
 
@@ -972,6 +1036,8 @@ esp_err_t bjq_mfrc522_mifare_read_block(bjq_mfrc522_handle_t handle, uint8_t blo
         return ESP_ERR_NOT_ALLOWED;
     }
     if (rx_len != sizeof(rx_buf) || valid_bits != 0U) {
+        ESP_LOGW(TAG, "MIFARE read unexpected frame on block %u: rx_len=%u, valid_bits=%u", (unsigned)block_addr,
+                 (unsigned)rx_len, (unsigned)valid_bits);
         return ESP_ERR_INVALID_RESPONSE;
     }
 
@@ -1114,4 +1180,98 @@ esp_err_t bjq_mfrc522_uid_to_hex(const bjq_mfrc522_uid_t *uid, char *out_buf, si
     }
 
     return ESP_OK;
+}
+
+static esp_err_t mfrc522_isodep_rf_transceive(void *ctx, const uint8_t *tx_frame, size_t tx_len, uint8_t *rx_frame,
+                                              size_t *rx_len, uint32_t timeout_ms)
+{
+    bjq_mfrc522_handle_t handle = (bjq_mfrc522_handle_t)ctx;
+    if (handle == NULL || tx_frame == NULL || rx_frame == NULL || rx_len == NULL || tx_len == 0U ||
+        tx_len > (BJQ_MFRC522_FIFO_SIZE - 2U)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    uint8_t tx_buf[BJQ_MFRC522_FIFO_SIZE] = {0};
+    memcpy(tx_buf, tx_frame, tx_len);
+    esp_err_t err = mfrc522_calc_crc(handle, tx_buf, tx_len, &tx_buf[tx_len]);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    uint8_t rx_buf[BJQ_MFRC522_FIFO_SIZE] = {0};
+    size_t raw_rx_len = sizeof(rx_buf);
+    uint8_t valid_bits = 0U;
+
+    err = mfrc522_transceive_ex(handle, tx_buf, tx_len + 2U, rx_buf, &raw_rx_len, &valid_bits, 0U, true, timeout_ms,
+                                true);
+    /* Always restore MFRC522 baseline 25 ms hardware timer after ISO-DEP exchange. */
+    (void)mfrc522_restore_default_timer(handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+
+    size_t payload_len = raw_rx_len - 2U;
+    if (payload_len > *rx_len) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+
+    memcpy(rx_frame, rx_buf, payload_len);
+    *rx_len = payload_len;
+    return ESP_OK;
+}
+
+static void mfrc522_isodep_delay_ms(void *ctx, uint32_t ms)
+{
+    (void)ctx;
+    if (ms > 0U) {
+        TickType_t ticks = pdMS_TO_TICKS(ms);
+        vTaskDelay((ticks > 0U) ? ticks : 1U);
+    }
+}
+
+static bjq_mfrc522_isodep_io_t mfrc522_make_isodep_io(bjq_mfrc522_handle_t handle)
+{
+    bjq_mfrc522_isodep_io_t io = {
+        .transceive_frame = mfrc522_isodep_rf_transceive,
+        .delay_ms = mfrc522_isodep_delay_ms,
+        .ctx = handle,
+        .max_retries = (uint32_t)CONFIG_BJQ_MFRC522_ISODEP_MAX_RETRIES,
+        .max_wtx_count = (uint32_t)CONFIG_BJQ_MFRC522_ISODEP_MAX_WTX_COUNT,
+        .max_fwt_ms = (uint32_t)CONFIG_BJQ_MFRC522_ISODEP_MAX_FWT_MS,
+        .min_timeout_ms = handle->config.timeout_ms,
+    };
+    return io;
+}
+
+esp_err_t bjq_mfrc522_isodep_rats(bjq_mfrc522_handle_t handle, uint8_t fsdi, uint8_t cid,
+                                  bjq_mfrc522_isodep_t *out_session)
+{
+    if (handle == NULL || out_session == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    bjq_mfrc522_isodep_io_t io = mfrc522_make_isodep_io(handle);
+    return bjq_mfrc522_isodep_rats_io(&io, fsdi, cid, out_session);
+}
+
+esp_err_t bjq_mfrc522_isodep_transceive(bjq_mfrc522_handle_t handle, bjq_mfrc522_isodep_t *session,
+                                        const uint8_t *tx_apdu, size_t tx_len, uint8_t *rx_apdu, size_t rx_buf_size,
+                                        size_t *out_rx_len)
+{
+    if (handle == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    bjq_mfrc522_isodep_io_t io = mfrc522_make_isodep_io(handle);
+    return bjq_mfrc522_isodep_transceive_io(&io, session, tx_apdu, tx_len, rx_apdu, rx_buf_size, out_rx_len);
+}
+
+esp_err_t bjq_mfrc522_isodep_deselect(bjq_mfrc522_handle_t handle, bjq_mfrc522_isodep_t *session)
+{
+    if (handle == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    bjq_mfrc522_isodep_io_t io = mfrc522_make_isodep_io(handle);
+    return bjq_mfrc522_isodep_deselect_io(&io, session);
 }

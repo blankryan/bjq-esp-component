@@ -5,10 +5,11 @@
 | Return Code | Cause | Recommended Recovery |
 |---|---|---|
 | `ESP_OK` | Operation succeeded | None |
-| `ESP_ERR_INVALID_ARG` | `NULL` pointer, invalid CS/RST GPIO, register > `0x3F`, buffer length `0`/`>64`, invalid UID size, or `spi_clock_hz > 10 MHz` | Validate caller inputs and target chip GPIO capabilities |
-| `ESP_ERR_INVALID_SIZE` | Output buffer too small (e.g., `bjq_mfrc522_uid_to_hex()` buffer `< uid->size * 3`) or FIFO overflow | Provide at least `BJQ_MFRC522_UID_HEX_STR_MIN_LEN` (30 bytes) for UID strings |
-| `ESP_ERR_INVALID_STATE` | `spi_bus_add_device()` called before `spi_bus_initialize()`, or unresolved RF collision | Initialize the SPI bus before `bjq_mfrc522_init()`; retry card poll |
-| `ESP_ERR_TIMEOUT` | MFRC522 failed to exit soft reset (`PowerDown` bit stayed set), CRC timed out, or card left the RF field mid-transaction | Check 3.3 V power, SPI wiring (MOSI/MISO/SCLK/CS), and RST pin polarity; retry card read |
+| `ESP_ERR_INVALID_ARG` | `NULL` pointer, invalid CS/RST GPIO, both `rst_io_num` and `hw_reset_cb` configured, register > `0x3F`, buffer length `0`/`>64`, invalid UID size, `fsdi > 8`, `cid > 14`, or `spi_clock_hz > 10 MHz` | Validate caller inputs and target chip GPIO capabilities |
+| `ESP_ERR_INVALID_SIZE` | Output buffer too small (e.g., `bjq_mfrc522_uid_to_hex()` buffer `< uid->size * 3`, reassembled ISO-DEP RX APDU > `rx_buf_size`, or FIFO overflow) | Provide sufficient output buffer capacity (e.g., `>= 30` bytes for UID hex or `>= 261` bytes for DESFire APDUs) |
+| `ESP_ERR_INVALID_STATE` | `spi_bus_add_device()` called before `spi_bus_initialize()`, unresolved RF collision, or ISO-DEP transceive called on an inactive session | Initialize SPI bus first; call `bjq_mfrc522_isodep_rats()` before `bjq_mfrc522_isodep_transceive()` |
+| `ESP_ERR_NOT_SUPPORTED` | Non-zero `cid` requested in `bjq_mfrc522_isodep_rats()`, but card `ATS` `TC1` reports CID is unsupported | Pass `cid = 0` when communicating with single-card targets that omit CID support |
+| `ESP_ERR_TIMEOUT` | MFRC522 failed to exit soft reset, CRC timed out, card left RF field, or `S(WTX)` count exceeded `CONFIG_BJQ_MFRC522_ISODEP_MAX_WTX_COUNT` | Check 3.3 V power, SPI wiring, and RST pin polarity; retry poll or raise `CONFIG_BJQ_MFRC522_ISODEP_MAX_WTX_COUNT` / `MAX_FWT_MS` for slow NVM writes |
 | `ESP_ERR_INVALID_CRC` | Anticollision BCC mismatch or SAK hardware CRC_A mismatch | Card moved out of field or RF noise; retry poll or adjust `bjq_mfrc522_set_rx_gain()` |
 | `ESP_ERR_INVALID_RESPONSE` | Parity/protocol/buffer-overflow error in `ErrorReg`, malformed frame length, or unexpected reply to `HLTA` | Retry poll; verify SPI clock speed (`<= 4 MHz` recommended on breadboards) |
 | `ESP_ERR_NOT_ALLOWED` | MIFARE Classic Crypto1 key rejected (`MFCrypto1On` stayed cleared) or card returned a 4-bit NACK on block read/write | Verify sector Key A/B and access bits, re-select card (`REQA`/`WUPA` + `read_card_uid`), and ensure `bjq_mfrc522_stop_crypto()` is called between sessions |
@@ -31,6 +32,6 @@
 
 ## Known Limitations
 
-- **Current scope:** Covers SPI register I/O, transceiver control, ISO/IEC 14443-3A card detection + UID reading (`REQA`, `WUPA`, Cascade Levels 1–3 anticollision/select, `HLTA`), and MIFARE Classic Crypto1 authentication + 16-byte block read/write. MIFARE value-block commands (`INCREMENT`/`DECREMENT`/`TRANSFER`) and Ultralight/NTAG page writes are not implemented yet.
+- **Current scope:** Covers SPI register I/O, native/callback/soft reset, ISO/IEC 14443-3A card detection + UID reading (`REQA`, `WUPA`, Cascade Levels 1–3 anticollision/select, `HLTA`), MIFARE Classic Crypto1 authentication + 16-byte block read/write, and ISO/IEC 14443-4 (ISO-DEP) APDU transceive (`RATS`/`ATS`, TX/RX chaining, `S(WTX)`, `R(NAK)` retries, `S(DESELECT)`). ISO-DEP data rate remains 106 kbps (PPS baud-rate negotiation and NAD addressing are not implemented). MIFARE value-block commands (`INCREMENT`/`DECREMENT`/`TRANSFER`) and Ultralight/NTAG page writes are not implemented yet.
 - **Bus interface:** SPI mode 0 only; I2C and UART interfaces of the MFRC522 chip are out of scope.
 - **Hardware testing:** Wokwi-verified on `esp32s3` (`board-esp32-s3-devkitc-1` + `board-mfrc522`, see [bench-testing.md](bench-testing.md)) and build-verified in CI across `esp32`, `esp32s3`, `esp32c3`, and `esp32c6`; physical MFRC522 RF bench testing is pending.

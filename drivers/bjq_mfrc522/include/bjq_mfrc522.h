@@ -50,6 +50,16 @@ extern "C" {
 #define BJQ_MFRC522_MIFARE_DEFAULT_KEY {0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU, 0xFFU}
 
 /**
+ * @brief Maximum raw Answer To Select (ATS) length in bytes stored in bjq_mfrc522_isodep_t.
+ */
+#define BJQ_MFRC522_ISODEP_ATS_MAX_LEN 32U
+
+/**
+ * @brief Default RATS FSDI value (5 -> FSD = 64 bytes, matching the MFRC522 hardware FIFO).
+ */
+#define BJQ_MFRC522_ISODEP_FSDI_DEFAULT 5U
+
+/**
  * @brief Opaque handle representing an initialized MFRC522 driver instance.
  */
 typedef struct bjq_mfrc522_ctx *bjq_mfrc522_handle_t;
@@ -110,17 +120,44 @@ typedef struct {
 } bjq_mfrc522_mifare_key_t;
 
 /**
+ * @brief Optional external hardware reset callback (e.g., driving MFRC522 RST_N via an I2C GPIO expander).
+ *
+ * @param[in] assert_reset True to assert hardware reset (drive RST_N LOW), false to release reset (drive RST_N HIGH).
+ * @param[in] user_ctx     Opaque user pointer provided in bjq_mfrc522_config_t or bjq_mfrc522_set_hw_reset_cb().
+ *
+ * @return ESP_OK on success, or an ESP-IDF error code if toggling the external reset line failed.
+ */
+typedef esp_err_t (*bjq_mfrc522_hw_reset_cb_t)(bool assert_reset, void *user_ctx);
+
+/**
+ * @brief ISO/IEC 14443-4 (ISO-DEP) half-duplex session state initialized by bjq_mfrc522_isodep_rats().
+ */
+typedef struct {
+    uint8_t raw[BJQ_MFRC522_ISODEP_ATS_MAX_LEN]; /**< Raw ATS bytes returned by the PICC (excluding 2-byte CRC_A). */
+    size_t raw_len;                              /**< Number of valid bytes stored in @p raw. */
+    uint16_t fsc;                                /**< Card maximum frame size (FSC) in bytes from ATS T0.FSCI. */
+    uint32_t fwt_ms;                             /**< Frame Waiting Time (FWT) in ms derived from ATS TB1.FWI. */
+    uint32_t sfgt_ms;                            /**< Start-up Frame Guard Time (SFGT) in ms from ATS TB1.SFGI. */
+    uint8_t block_num;                           /**< Next ISO-DEP PCB block toggle bit (0 or 1). */
+    uint8_t cid;                                 /**< Card Identifier (0..14) assigned during RATS. */
+    bool cid_supported;                          /**< True if the PICC advertises CID support in ATS TC1. */
+    bool active;                                 /**< True while the PICC is active in ISO/IEC 14443-4 state. */
+} bjq_mfrc522_isodep_t;
+
+/**
  * @brief Configuration parameters for attaching an MFRC522 device to an SPI bus.
  *
  * The caller is responsible for initializing @p spi_host via spi_bus_initialize()
  * before calling bjq_mfrc522_init().
  */
 typedef struct {
-    spi_host_device_t spi_host; /**< Initialized ESP-IDF SPI host peripheral (for example SPI2_HOST). */
-    gpio_num_t cs_io_num;       /**< Chip-select GPIO pin. Must be a valid output-capable GPIO. */
-    gpio_num_t rst_io_num;      /**< Optional hardware reset GPIO pin, or GPIO_NUM_NC if unused. */
-    int spi_clock_hz;           /**< SPI clock in Hz (0 uses CONFIG_BJQ_MFRC522_DEFAULT_SPI_CLOCK_HZ). */
-    uint32_t timeout_ms;        /**< Operation timeout in ms (0 uses CONFIG_BJQ_MFRC522_DEFAULT_TIMEOUT_MS). */
+    spi_host_device_t spi_host;            /**< Initialized ESP-IDF SPI host peripheral (for example SPI2_HOST). */
+    gpio_num_t cs_io_num;                  /**< Chip-select GPIO pin. Must be a valid output-capable GPIO. */
+    gpio_num_t rst_io_num;                 /**< Optional native reset GPIO pin, or GPIO_NUM_NC if unused. */
+    int spi_clock_hz;                      /**< SPI clock in Hz (0 uses CONFIG_BJQ_MFRC522_DEFAULT_SPI_CLOCK_HZ). */
+    uint32_t timeout_ms;                   /**< Timeout in ms (0 uses CONFIG_BJQ_MFRC522_DEFAULT_TIMEOUT_MS). */
+    bjq_mfrc522_hw_reset_cb_t hw_reset_cb; /**< Optional external reset callback (requires rst_io_num == NC). */
+    void *hw_reset_user_ctx;               /**< Optional opaque user pointer passed to @p hw_reset_cb. */
 } bjq_mfrc522_config_t;
 
 /**
@@ -179,6 +216,23 @@ esp_err_t bjq_mfrc522_get_config(bjq_mfrc522_handle_t handle, bjq_mfrc522_config
  *      - Other error codes from SPI or GPIO operations
  */
 esp_err_t bjq_mfrc522_reset(bjq_mfrc522_handle_t handle);
+
+/**
+ * @brief Register or clear an external hardware reset callback invoked by bjq_mfrc522_reset().
+ *
+ * Can only be set to a non-NULL callback when the driver was initialized with
+ * `rst_io_num == GPIO_NUM_NC`. Pass `cb = NULL` to clear a previously registered callback
+ * and revert to MFRC522 SoftReset (`0x0F`).
+ *
+ * @param[in] handle   Active driver handle. Must not be NULL.
+ * @param[in] cb       External reset callback, or NULL to unregister.
+ * @param[in] user_ctx Optional opaque user context pointer passed to @p cb.
+ *
+ * @return
+ *      - ESP_OK on success
+ *      - ESP_ERR_INVALID_ARG if @p handle is NULL or @p cb is non-NULL while a native `rst_io_num` is configured
+ */
+esp_err_t bjq_mfrc522_set_hw_reset_cb(bjq_mfrc522_handle_t handle, bjq_mfrc522_hw_reset_cb_t cb, void *user_ctx);
 
 /**
  * @brief Read the MFRC522 silicon version register (VersionReg, address 0x37).
@@ -523,6 +577,74 @@ const char *bjq_mfrc522_picc_type_name(bjq_mfrc522_picc_type_t type);
  *      - ESP_ERR_INVALID_SIZE if @p buf_size is too small for the formatted string
  */
 esp_err_t bjq_mfrc522_uid_to_hex(const bjq_mfrc522_uid_t *uid, char *out_buf, size_t buf_size);
+
+/**
+ * @brief Activate an ISO/IEC 14443-4 (ISO-DEP) card using RATS (`0xE0`) and parse its Answer To Select (ATS).
+ *
+ * Call after bjq_mfrc522_read_card_uid() selects an ISO/IEC 14443-4 compliant PICC (SAK bit 5 set, e.g. `0x20`).
+ * FSDI values above 5 are automatically clamped to 5 (`FSD = 64` bytes) to match the MFRC522 64-byte FIFO.
+ *
+ * @param[in]  handle      Active driver handle. Must not be NULL.
+ * @param[in]  fsdi        Frame Size for proximity coupling Device Integer (0..8; 5 recommended).
+ * @param[in]  cid         Card Identifier (0..14; pass 0 to omit CID byte in ISO-DEP blocks).
+ * @param[out] out_session Destination session structure populated from the parsed ATS. Must not be NULL.
+ *
+ * @return
+ *      - ESP_OK on success (`out_session->active == true`)
+ *      - ESP_ERR_INVALID_ARG if pointers are NULL, @p fsdi > 8, or @p cid > 14
+ *      - ESP_ERR_NOT_SUPPORTED if @p cid > 0 and the card ATS TC1 reports CID is unsupported
+ *      - ESP_ERR_TIMEOUT if the card did not reply to RATS
+ *      - ESP_ERR_INVALID_CRC if ATS CRC_A verification failed
+ *      - ESP_ERR_INVALID_RESPONSE if the ATS payload was malformed
+ *      - Other error codes from SPI operations
+ */
+esp_err_t bjq_mfrc522_isodep_rats(bjq_mfrc522_handle_t handle, uint8_t fsdi, uint8_t cid,
+                                  bjq_mfrc522_isodep_t *out_session);
+
+/**
+ * @brief Exchange an ISO/IEC 7816-4 APDU over an active ISO/IEC 14443-4 (ISO-DEP) session.
+ *
+ * Handles PCB block-number toggling, TX chaining (chunks capped to `min(FSC, 60)` bytes within the
+ * MFRC522 64-byte FIFO), RX chaining reassembly, `S(WTX)` waiting-time extensions with dynamic
+ * host timeouts, and `R(NAK)`/`R(ACK)` error retries per ISO/IEC 14443-4.
+ *
+ * @param[in]     handle      Active driver handle. Must not be NULL.
+ * @param[in,out] session     Active ISO-DEP session initialized by bjq_mfrc522_isodep_rats(). Must not be NULL.
+ * @param[in]     tx_apdu     Outgoing APDU payload bytes. Must not be NULL.
+ * @param[in]     tx_len      Outgoing APDU length in bytes (must be > 0).
+ * @param[out]    rx_apdu     Destination buffer receiving the reassembled response APDU. Must not be NULL.
+ * @param[in]     rx_buf_size Capacity of @p rx_apdu in bytes (must be > 0).
+ * @param[out]    out_rx_len  Actual number of response APDU bytes written to @p rx_apdu. Must not be NULL.
+ *
+ * @return
+ *      - ESP_OK on success
+ *      - ESP_ERR_INVALID_ARG if any pointer is NULL or @p tx_len / @p rx_buf_size is 0
+ *      - ESP_ERR_INVALID_STATE if @p session is not active
+ *      - ESP_ERR_INVALID_SIZE if the reassembled response APDU exceeds @p rx_buf_size
+ *      - ESP_ERR_TIMEOUT if the card stopped responding or exceeded CONFIG_BJQ_MFRC522_ISODEP_MAX_WTX_COUNT
+ *      - ESP_ERR_INVALID_CRC if CRC_A errors persisted past CONFIG_BJQ_MFRC522_ISODEP_MAX_RETRIES
+ *      - ESP_ERR_INVALID_RESPONSE if the card returned a protocol violation or unexpected block
+ *      - Other error codes from SPI operations
+ */
+esp_err_t bjq_mfrc522_isodep_transceive(bjq_mfrc522_handle_t handle, bjq_mfrc522_isodep_t *session,
+                                        const uint8_t *tx_apdu, size_t tx_len, uint8_t *rx_apdu, size_t rx_buf_size,
+                                        size_t *out_rx_len);
+
+/**
+ * @brief Deactivate an active ISO/IEC 14443-4 session via `S(DESELECT)` (`0xC2`), returning the card to HALT state.
+ *
+ * Always marks `session->active = false` and restores the baseline MFRC522 timer before returning.
+ *
+ * @param[in]     handle  Active driver handle. Must not be NULL.
+ * @param[in,out] session ISO-DEP session to deactivate. Must not be NULL.
+ *
+ * @return
+ *      - ESP_OK if the card acknowledged `S(DESELECT)` or the session was already inactive
+ *      - ESP_ERR_INVALID_ARG if @p handle or @p session is NULL
+ *      - ESP_ERR_TIMEOUT or ESP_ERR_INVALID_RESPONSE if the card failed to acknowledge after retries
+ *      - Other error codes from SPI operations
+ */
+esp_err_t bjq_mfrc522_isodep_deselect(bjq_mfrc522_handle_t handle, bjq_mfrc522_isodep_t *session);
 
 #ifdef __cplusplus
 }

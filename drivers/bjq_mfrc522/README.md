@@ -5,8 +5,8 @@ ESP-IDF v6.1 driver for the NXP MFRC522 13.56 MHz RFID/NFC transceiver.
 ## Overview
 
 - **Layer:** `drivers`
-- **Current behavior:** Full SPI register I/O (single/burst read/write, bit set/clear), hardware/software reset, `VersionReg` probing, antenna TX1/TX2 & receiver gain control, ISO/IEC 14443-3A card polling (`REQA`/`WUPA`), multi-cascade anticollision and selection (4-, 7-, and 10-byte UIDs with BCC & hardware CRC_A verification), `HLTA`, SAK PICC type decoding, UID hex formatting, and MIFARE Classic Crypto1 sector authentication + 16-byte block read/write (with safe sector-trailer protection).
-- **Design intent:** Optional MIFARE Classic value-block operations (`INCREMENT`/`DECREMENT`/`TRANSFER`) and Ultralight/NTAG page helpers in future minor releases.
+- **Current behavior:** Full SPI register I/O (single/burst read/write, bit set/clear), native GPIO / external callback / software reset, `VersionReg` probing, antenna TX1/TX2 & receiver gain control, ISO/IEC 14443-3A card polling (`REQA`/`WUPA`), multi-cascade anticollision and selection (4-, 7-, and 10-byte UIDs with BCC & hardware CRC_A verification), `HLTA`, SAK PICC type decoding, UID hex formatting, MIFARE Classic Crypto1 sector authentication + 16-byte block read/write (with safe sector-trailer protection), and ISO/IEC 14443-4 (ISO-DEP) APDU transceive (`RATS`/`ATS`, TX/RX chaining, `S(WTX)`, `R(NAK)` retries, and `S(DESELECT)`).
+- **Design intent:** Keep `bjq_mfrc522` focused on MFRC522 RF/ISO-DEP framing while higher-level cryptographic protocols (such as `platform/bjq_desfire`) layer on top of `bjq_mfrc522_isodep_transceive()`.
 - **Scope:** Reusable SPI-based MFRC522 driver built on ESP-IDF v6.1 modular drivers (`esp_driver_spi`, `esp_driver_gpio`).
 - **Non-goals:** Product-specific access-control databases, card authorization logic, or SPI host bus pin allocation (the consuming product initializes and owns the SPI host bus).
 
@@ -84,7 +84,7 @@ if (bjq_mfrc522_is_new_card_present(reader, &present) == ESP_OK && present) {
 ## Testing
 
 - **Examples:** `examples/basic` — initializes an SPI2 bus, attaches `bjq_mfrc522`, logs `VersionReg`, and polls for ISO14443A cards in a FreeRTOS loop (compiled in CI on `esp32`, `esp32s3`, `esp32c3`, `esp32c6`).
-- **Test App:** `test_apps/` — Unity test suite verifying parameter/bounds validation across register and card APIs, SAK PICC-type decoding, and 4/7/10-byte UID hex formatting (compiled in CI on all 4 targets).
+- **Test App:** `test_apps/` — Unity test suite verifying parameter/bounds validation, external reset mutual-exclusion guards, SAK PICC-type decoding, UID hex formatting, MIFARE block safety classification, and ISO-DEP `ATS` parsing, FSDI clamping, PCB toggling, TX/RX chaining, `S(WTX)`, `R(NAK)` retries, and `S(DESELECT)` (compiled in CI on all 4 targets).
 - **Bench verification (`0.2.0`):** Wokwi-verified on `esp32s3` (`board-esp32-s3-devkitc-1` + `board-mfrc522`): 5/5 Unity tests PASS, `VersionReg=0x92`, and MIFARE Classic 1K UID reads verified over SPI2 @ 4 MHz. `esp32`, `esp32c3`, and `esp32c6` are CI build-verified (physical boards unavailable on bench). See [docs/bench-testing.md](docs/bench-testing.md).
 
 ## License
