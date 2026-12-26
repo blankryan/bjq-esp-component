@@ -1,0 +1,26 @@
+menu "Bojaqu PCF8575 Driver (bjq_pcf8575)"
+
+    config BJQ_PCF8575_DEFAULT_I2C_FREQ_HZ
+        int "Default PCF8575 I2C SCL frequency (Hz)"
+        range 10000 400000
+        default 400000
+        help
+            Default I2C SCL clock frequency used when bjq_pcf8575_config_t::scl_speed_hz is 0.
+            The PCF8575 supports Standard Mode (100 kHz) and Fast Mode (up to 400 kHz).
+
+    config BJQ_PCF8575_DEFAULT_TIMEOUT_MS
+        int "Default PCF8575 I2C and mutex timeout (ms)"
+        range 1 5000
+        default 100
+        help
+            Default timeout in milliseconds for I2C transactions and mutex acquisition
+            when bjq_pcf8575_config_t::timeout_ms is 0.
+
+    config BJQ_PCF8575_ENABLE_TEST_HOOKS
+        bool "Enable internal mock I2C transport hooks for unit testing"
+        default n
+        help
+            Exposes internal transport-injection hooks for deterministic Unity testing
+            without a physical PCF8575 device. Keep disabled in production firmware.
+
+endmenu
