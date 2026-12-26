@@ -28,10 +28,23 @@ typedef struct {
     esp_err_t next_probe_err;
 } mock_i2c_state_t;
 
-static int TEST_FAKE_BUS_storage;
+static int s_fake_bus_storage;
 static int s_fake_dev_storage;
-#define TEST_FAKE_BUS ((i2c_master_bus_handle_t)&TEST_FAKE_BUS_storage)
-#define TEST_FAKE_DEV ((i2c_master_dev_handle_t)&s_fake_dev_storage)
+
+static i2c_master_bus_handle_t test_fake_bus(void)
+{
+    void *ptr = &s_fake_bus_storage;
+    return (i2c_master_bus_handle_t)ptr;
+}
+
+static i2c_master_dev_handle_t test_fake_dev(void)
+{
+    void *ptr = &s_fake_dev_storage;
+    return (i2c_master_dev_handle_t)ptr;
+}
+
+#define TEST_FAKE_BUS test_fake_bus()
+#define TEST_FAKE_DEV test_fake_dev()
 
 typedef struct {
     volatile uint32_t count;
