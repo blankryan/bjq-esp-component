@@ -22,8 +22,8 @@ typedef struct {
     /**
      * @brief Exchange a single ISO-DEP RF frame (CRC_A appended on TX and verified/stripped on RX).
      */
-    esp_err_t (*transceive_frame)(void *ctx, const uint8_t *tx_frame, size_t tx_len, uint8_t *rx_frame,
-                                  size_t *rx_len, uint32_t timeout_ms);
+    esp_err_t (*transceive_frame)(void *ctx, const uint8_t *tx_frame, size_t tx_len, uint8_t *rx_frame, size_t *rx_len,
+                                  uint32_t timeout_ms);
     /**
      * @brief Optional delay callback (used for ATS SFGT wait; NULL skips delay in unit tests).
      */

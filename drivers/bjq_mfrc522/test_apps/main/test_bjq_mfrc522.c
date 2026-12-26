@@ -381,8 +381,8 @@ TEST_CASE("isodep handles TX chaining, RX chaining, and RX buffer bounds", "[bjq
     session.block_num = 0U;
     ctx.step_idx = 0U;
     uint8_t small_rx[12] = {0};
-    err = bjq_mfrc522_isodep_transceive_io(&io, &session, tx_apdu, sizeof(tx_apdu), small_rx, sizeof(small_rx),
-                                           &rx_len);
+    err =
+        bjq_mfrc522_isodep_transceive_io(&io, &session, tx_apdu, sizeof(tx_apdu), small_rx, sizeof(small_rx), &rx_len);
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_SIZE, err);
 }
 
