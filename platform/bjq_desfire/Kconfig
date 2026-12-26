@@ -1,0 +1,29 @@
+menu "Bojaqu DESFire EV2/EV3 Configuration (bjq_desfire)"
+
+    config BJQ_DESFIRE_MAX_APDU_LEN
+        int "Internal APDU TX/RX scratch buffer size (bytes)"
+        range 64 512
+        default 261
+        help
+            Fixed size in bytes of the internal ISO 7816-4 native-wrapped APDU scratch
+            buffers allocated inside each bjq_desfire_handle_t context (261 bytes covers
+            standard short-length APDUs with 255-byte Lc).
+
+    config BJQ_DESFIRE_MAX_DATA_LEN
+        int "Maximum single-call ReadData/WriteData payload size (bytes)"
+        range 32 1024
+        default 240
+        help
+            Maximum plaintext byte length accepted by a single bjq_desfire_read_data() or
+            bjq_desfire_write_data() call without per-call heap allocation. Larger files
+            can be accessed in chunks using the offset parameter.
+
+    config BJQ_DESFIRE_ENABLE_TEST_HOOKS
+        bool "Enable deterministic RNG test hook for NXP AN12196 Unity vectors"
+        default n
+        help
+            Allows Unity tests to inject a deterministic RndA generator for verifying
+            exact NXP AN12196 AuthenticateEV2First vectors. MUST remain disabled in
+            production firmware so hardware TRNG (esp_fill_random) is always used.
+
+endmenu

@@ -1,0 +1,13 @@
+idf_component_register(
+    SRCS
+        "src/bjq_desfire.c"
+        "src/bjq_desfire_crypto.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        esp_common
+    PRIV_REQUIRES
+        mbedtls
+        log
+        esp_hw_support
+)

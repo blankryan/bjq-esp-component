@@ -1,0 +1,5 @@
+dependencies:
+  idf:
+    version: ">=6.1.0,<7.0.0"
+  bjq_desfire:
+    override_path: "../../.."

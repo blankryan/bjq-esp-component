@@ -1,0 +1,14 @@
+version: "0.1.0"
+description: "ESP-IDF v6.1 hardware-agnostic MIFARE DESFire EV2/EV3 AES-128 mutual auth and secure messaging"
+license: "Apache-2.0"
+url: "https://github.com/blankryan/bjq-esp-component/tree/main/platform/bjq_desfire"
+repository: "https://github.com/blankryan/bjq-esp-component.git"
+issues: "https://github.com/blankryan/bjq-esp-component/issues"
+targets:
+  - esp32
+  - esp32s3
+  - esp32c3
+  - esp32c6
+dependencies:
+  idf:
+    version: ">=6.1.0,<7.0.0"
