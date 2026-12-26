@@ -287,7 +287,7 @@ TEST_CASE("NXP AN12196 AuthenticateEV2First, CommMode.Full/MAC I/O, and ChangeKe
     TEST_ASSERT_EQUAL_HEX8_ARRAY(exp_ti, got_ti, 4U);
     TEST_ASSERT_EQUAL(0U, got_ctr);
 
-    const uint8_t cred[16] = "BOJAQU_CRED_0001";
+    const uint8_t cred[16] = {'B', 'O', 'J', 'A', 'Q', 'U', '_', 'C', 'R', 'E', 'D', '_', '0', '0', '0', '1'};
     TEST_ASSERT_EQUAL(ESP_OK, bjq_desfire_write_data(handle, 1U, 0U, cred, sizeof(cred), BJQ_DESFIRE_COMM_FULL));
 
     uint8_t read_back[16] = {0};
@@ -328,8 +328,7 @@ TEST_CASE("GetVersion 3-frame 0xAF, CreateApplication, CreateStdDataFile, and mu
     const uint8_t tx_af[] = {0x90U, 0xAFU, 0x00U, 0x00U, 0x00U};
     const uint8_t rx_ver2[] = {0x04U, 0x01U, 0x01U, 0x02U, 0x00U, 0x18U, 0x05U, 0x91U, 0xAFU};
     const uint8_t rx_ver3[] = {
-        0x04U, 0x78U, 0x2EU, 0x21U, 0x80U, 0x1DU, 0x80U, 0xA1U,
-        0xB2U, 0xC3U, 0xD4U, 0xE5U, 0x24U, 0x26U, 0x91U, 0x00U,
+        0x04U, 0x78U, 0x2EU, 0x21U, 0x80U, 0x1DU, 0x80U, 0xA1U, 0xB2U, 0xC3U, 0xD4U, 0xE5U, 0x24U, 0x26U, 0x91U, 0x00U,
     };
 
     const uint8_t tx_create_app[] = {0x90U, 0xCAU, 0x00U, 0x00U, 0x05U, 0x30U, 0x42U, 0xF5U, 0x0FU, 0x82U, 0x00U};
@@ -434,7 +433,7 @@ TEST_CASE("negative security: bad RndA', tampered CMAC, and counter desync rejec
     TEST_ASSERT_EQUAL(ESP_OK, bjq_desfire_init(&cfg, &handle));
     TEST_ASSERT_EQUAL(ESP_OK, bjq_desfire_auth_ev2_first(handle, 0U, key0));
 
-    const uint8_t cred[16] = "BOJAQU_CRED_0001";
+    const uint8_t cred[16] = {'B', 'O', 'J', 'A', 'Q', 'U', '_', 'C', 'R', 'E', 'D', '_', '0', '0', '0', '1'};
     TEST_ASSERT_EQUAL(ESP_ERR_INVALID_MAC,
                       bjq_desfire_write_data(handle, 1U, 0U, cred, sizeof(cred), BJQ_DESFIRE_COMM_FULL));
     TEST_ASSERT_FALSE(bjq_desfire_test_get_session_debug(handle, got_enc, got_mac, got_ti, NULL));
