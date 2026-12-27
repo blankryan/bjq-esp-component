@@ -15,8 +15,9 @@
 
 | Resource | Value | Classification | Notes |
 |---|---|---|---|
-| Component Flash code (`libbjq_pcf8575.a`) | `TBD — not yet measured` (~1.5–2.5 KiB estimated) | Estimated | Update with `.map` linker measurement after first ESP-IDF v6.1 build. |
-| Component Static RAM (`libbjq_pcf8575.a`) | `0` bytes `.data`, `0` bytes `.bss` (production builds) | Estimated (compile-time layout) | All per-instance state resides in heap context; test hook statics compile out when `CONFIG_BJQ_PCF8575_ENABLE_TEST_HOOKS=n`. |
+| Component Flash & IRAM (`libbjq_pcf8575.a`) | `1,811` bytes Flash `.text`, `18` bytes IRAM `.text` (`1,854` bytes total archive with test hooks) | Measured (`esp32s3`, ESP-IDF `6.1.0`, `test_apps`) | From `esp_idf_size --archives` (`v0.1.0`); 18 B IRAM is the `IRAM_ATTR` GPIO `INT` ISR trampoline. |
+| Component Static RAM (`libbjq_pcf8575.a`) | `25` bytes `.bss` (test builds); `0` bytes `.data`/`.bss` (production builds) | Measured (`esp32s3`, ESP-IDF `6.1.0`, `test_apps`) | All per-instance state resides in heap context; 25-byte test-hook I2C ops struct compiles out when `CONFIG_BJQ_PCF8575_ENABLE_TEST_HOOKS=n`. |
+| Reference test app total image (`test_apps`) | `196,744` bytes (`Flash Code: 90,786 B`, `Flash Data: 43,020 B`, `DIRAM: 49,382 B`, `IRAM: 16,384 B`) | Measured (`esp32s3`, ESP-IDF `6.1.0`, `idf.py size`) | Includes Unity test framework, `esp_driver_i2c`, `esp_driver_gpio`, and `bjq_pcf8575`. |
 | Driver context heap per handle | `sizeof(struct bjq_pcf8575_ctx)` (~48 bytes) + 1 FreeRTOS mutex (~88 bytes) | Estimated | Allocated once in `bjq_pcf8575_init()`, freed in `bjq_pcf8575_deinit()`. Excludes `i2c_master_dev_handle_t` internal allocation in `esp_driver_i2c`. |
 | Dynamic heap during read/write/probe | `0` bytes | Current behavior | Uses 2-byte stack arrays for I2C frames. |
 | Peak stack usage in driver calls | ~192–320 bytes (plus `esp_driver_i2c` call stack) | Estimated | Measure with FreeRTOS high-water mark during physical bench testing. |

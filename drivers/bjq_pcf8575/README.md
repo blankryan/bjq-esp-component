@@ -80,7 +80,7 @@ ESP_ERROR_CHECK(bjq_pcf8575_read_port(pcf, &state));
 
 - **Examples:** `examples/basic` — initializes an ESP-IDF v6.1 I2C0 master bus, attaches `bjq_pcf8575` at `0x20`, binds an ISR-to-task notification handler on `INT`, reads port states, and toggles `P10` (compiled in CI across `esp32`, `esp32s3`, `esp32c3`, `esp32c6`).
 - **Test App:** `test_apps/` — Unity test suite verifying parameter/bounds checks, fail-fast init cleanup, quasi-bidirectional `input_mask` invariant protection (`write_port`, `write_masked`, `write_pin` rejection), 16-bit LE decoding, and repeated `INT` GPIO ISR attach/detach cycles (compiled in CI on all 4 targets).
-- **Bench verification:** Pending physical hardware bench test (`0x20` @ 400 kHz shared I2C + `INT` edge verification). See [docs/bench-testing.md](docs/bench-testing.md).
+- **Bench verification (`0.1.0`):** Real-hardware verified on `esp32s3`: `test_apps` passed 5/5 Unity tests including real ESP32-S3 GPIO `INT` ISR attach/detach cycles (using mock I2C test hooks; live physical PCF8575 IC I2C wiring test remains pending bench wiring). `esp32`, `esp32c3`, and `esp32c6` are CI build-verified (physical boards unavailable on bench). See [docs/bench-testing.md](docs/bench-testing.md).
 
 ## License
 
