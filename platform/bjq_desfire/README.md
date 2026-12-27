@@ -77,9 +77,9 @@ ESP_ERROR_CHECK(bjq_desfire_deinit(desfire));
 
 ## Testing
 
-- **Examples:** `examples/basic` — demonstrates NXP AN10922 AES-128 key diversification and wiring a `bjq_desfire_apdu_transceive_fn_t` transport stub (compiled in CI on `esp32`, `esp32s3`, `esp32c3`, `esp32c6`).
+- **Examples:** `examples/basic` — runs the offline NXP AN10922 AES-128 key diversification self-check, attaches `drivers/bjq_mfrc522` over SPI2, polls for ISO/IEC 14443-4 (`ISO-DEP`) cards, and runs `RATS`/`ATS` -> `bjq_desfire_get_version()` -> `SelectApplication(00:00:00)` -> `S(DESELECT)` (compiled in CI on `esp32`, `esp32s3`, `esp32c3`, `esp32c6`).
 - **Test App:** `test_apps/` — Unity test suite validating RFC 4493 AES-128-CMAC, official NXP AN10922 diversification vectors, NXP AN12196 `AuthenticateEV2First` + `CommMode.Full`/`MAC` `ReadData`/`WriteData` + `ChangeKey` vectors, 3-frame `GetVersion`, `CreateApplication`/`CreateStdDataFile`, multi-frame `0xAF` writes, and negative security checks (bad `RndA'`, tampered CMAC, `CmdCtr` desync, and secret zeroization).
-- **Bench verification:** Pending physical `esp32s3` + `bjq_mfrc522 v0.3.0` + MIFARE DESFire EV2/EV3 card bench verification. See [docs/bench-testing.md](docs/bench-testing.md).
+- **Bench verification (`0.1.0`):** Real-hardware verified on `esp32s3`: `test_apps` passed 5/5 Unity tests (~110 ms) on real ESP32-S3 PSA AES-128 hardware + TRNG, and `examples/basic` verified live RF ISO-DEP `RATS`/`ATS` -> `GetVersion` APDU (`SW=6D:00`) -> `S(DESELECT)` across 7 taps on a `SAK=0x28` card over `bjq_mfrc522` (live RF interop with a physical NXP MIFARE DESFire EV2/EV3 card remains pending card availability). `esp32`, `esp32c3`, and `esp32c6` are CI build-verified (physical boards unavailable on bench). See [docs/bench-testing.md](docs/bench-testing.md).
 
 ## License
 
