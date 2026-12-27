@@ -155,6 +155,8 @@ TEST_CASE("get_picc_type decodes standard ISO14443A SAK values", "[bjq_mfrc522]"
     TEST_ASSERT_EQUAL(BJQ_MFRC522_PICC_MIFARE_ULTRALIGHT, bjq_mfrc522_get_picc_type(0x00U));
     TEST_ASSERT_EQUAL(BJQ_MFRC522_PICC_MIFARE_MINI, bjq_mfrc522_get_picc_type(0x09U));
     TEST_ASSERT_EQUAL(BJQ_MFRC522_PICC_ISO_14443_4, bjq_mfrc522_get_picc_type(0x20U));
+    TEST_ASSERT_EQUAL(BJQ_MFRC522_PICC_ISO_14443_4, bjq_mfrc522_get_picc_type(0x28U));
+    TEST_ASSERT_EQUAL(BJQ_MFRC522_PICC_ISO_14443_4, bjq_mfrc522_get_picc_type(0x38U));
     TEST_ASSERT_EQUAL(BJQ_MFRC522_PICC_NOT_COMPLETE, bjq_mfrc522_get_picc_type(0x04U));
     TEST_ASSERT_EQUAL(BJQ_MFRC522_PICC_UNKNOWN, bjq_mfrc522_get_picc_type(0x7FU));
     TEST_ASSERT_NOT_NULL(bjq_mfrc522_picc_type_name(BJQ_MFRC522_PICC_MIFARE_1K));

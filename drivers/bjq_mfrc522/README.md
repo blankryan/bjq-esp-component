@@ -37,7 +37,7 @@ dependencies:
   bjq_mfrc522:
     git: "https://github.com/blankryan/bjq-esp-component.git"
     path: "drivers/bjq_mfrc522"
-    version: "bjq_mfrc522/v0.2.0"
+    version: "bjq_mfrc522/v0.3.0"
 ```
 
 Initialize the SPI bus in your product firmware, attach `bjq_mfrc522`, and poll for ISO14443A cards:
@@ -83,9 +83,9 @@ if (bjq_mfrc522_is_new_card_present(reader, &present) == ESP_OK && present) {
 
 ## Testing
 
-- **Examples:** `examples/basic` — initializes an SPI2 bus, attaches `bjq_mfrc522`, logs `VersionReg`, and polls for ISO14443A cards in a FreeRTOS loop (compiled in CI on `esp32`, `esp32s3`, `esp32c3`, `esp32c6`).
+- **Examples:** `examples/basic` — initializes an SPI2 bus, attaches `bjq_mfrc522`, logs `VersionReg`, polls for ISO14443A cards, runs MIFARE Classic block 4 auth/read/write/readback for `SAK=0x08`/`0x18`/`0x09` cards, and runs ISO-DEP `RATS`/`ATS` -> `GetVersion` -> `S(DESELECT)` for `SAK=0x20` cards (compiled in CI on `esp32`, `esp32s3`, `esp32c3`, `esp32c6`).
 - **Test App:** `test_apps/` — Unity test suite verifying parameter/bounds validation, external reset mutual-exclusion guards, SAK PICC-type decoding, UID hex formatting, MIFARE block safety classification, and ISO-DEP `ATS` parsing, FSDI clamping, PCB toggling, TX/RX chaining, `S(WTX)`, `R(NAK)` retries, and `S(DESELECT)` (compiled in CI on all 4 targets).
-- **Bench verification (`0.2.0`):** Wokwi-verified on `esp32s3` (`board-esp32-s3-devkitc-1` + `board-mfrc522`): 5/5 Unity tests PASS, `VersionReg=0x92`, and MIFARE Classic 1K UID reads verified over SPI2 @ 4 MHz. `esp32`, `esp32c3`, and `esp32c6` are CI build-verified (physical boards unavailable on bench). See [docs/bench-testing.md](docs/bench-testing.md).
+- **Bench verification (`0.3.0`):** Real-hardware verified on `esp32s3` (ESP32-S3 DevKit + `RFID-RC522` over SPI2 @ 4 MHz): `VersionReg=0x92`, 26/26 physical MIFARE Classic 1K taps across 8 cards passed Key A auth + block 4 write/readback (~50 ms/tap), and 7/7 live RF ISO/IEC 14443-4 (`SAK=0x28`) taps passed `RATS`/`ATS` (20-byte ATS) -> APDU I-Block -> `S(DESELECT)`. Physical DESFire EV2/EV3 (`SAK=0x20`) RF tap is pending physical DESFire card availability (`test_apps` skipped on hardware per engineer; deterministic ISO-DEP Unity tests build in CI). `esp32`, `esp32c3`, and `esp32c6` are CI build-verified (physical boards unavailable on bench). See [docs/bench-testing.md](docs/bench-testing.md).
 
 ## License
 

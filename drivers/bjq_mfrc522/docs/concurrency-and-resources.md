@@ -13,10 +13,10 @@
 
 | Resource | Value | Classification | Notes |
 |---|---|---|---|
-| Component Flash code (`libbjq_mfrc522.a`) | `4,371` bytes (`.text` + `.literal`) | Measured (`esp32s3`, ESP-IDF `6.1.0`, `examples/basic`) | From linker `.map` (`v0.2.0`). |
-| Component Static RAM (`libbjq_mfrc522.a`) | `0` bytes `.data`, `0` bytes `.bss` | Measured (`esp32s3`, ESP-IDF `6.1.0`, `examples/basic`) | All driver state is per-instance heap context; string literals reside in Flash `.rodata`. |
-| Reference app total image (`examples/basic`) | `220,776` bytes (`Flash Code: 97,082 B`, `Flash Data: 49,672 B`, `DIRAM: 60,314 B`) | Measured (`esp32s3`, ESP-IDF `6.1.0`, `idf.py size`) | Includes ESP-IDF runtime, `esp_driver_spi`, `esp_driver_gpio`, and `bjq_mfrc522`. |
-| Reference test app total image (`test_apps`) | `210,436` bytes (`Flash Code: 89,910 B`, `Flash Data: 46,964 B`, `DIRAM: 60,014 B`) | Measured (`esp32s3`, ESP-IDF `6.1.0`, `idf.py size`) | Includes Unity test framework and `bjq_mfrc522`. |
+| Component Flash code (`libbjq_mfrc522.a`) | `8,772` bytes (`8,737 B` `.text` + `35 B` `.rodata`) | Measured (`esp32s3`, ESP-IDF `6.1.0`, `examples/basic`) | From `esp_idf_size --archives` (`v0.3.0`, includes ISO 14443-3A, MIFARE Classic Crypto1, and ISO-DEP). |
+| Component Static RAM (`libbjq_mfrc522.a`) | `0` bytes `.data`, `0` bytes `.bss`, `0` bytes IRAM | Measured (`esp32s3`, ESP-IDF `6.1.0`, `examples/basic`) | All driver state is per-instance heap context; string literals reside in Flash `.rodata`. |
+| Reference app total image (`examples/basic`) | `228,584` bytes (`Flash Code: 103,270 B`, `Flash Data: 51,064 B`, `DIRAM: 60,534 B`, `IRAM: 16,384 B`) | Measured (`esp32s3`, ESP-IDF `6.1.0`, `idf.py size`) | Includes ESP-IDF runtime, `esp_driver_spi`, `esp_driver_gpio`, and `bjq_mfrc522 v0.3.0`. |
+| Reference test app total image (`test_apps`) | `210,436` bytes (`Flash Code: 89,910 B`, `Flash Data: 46,964 B`, `DIRAM: 60,014 B`) | Measured (`esp32s3`, ESP-IDF `6.1.0`, `idf.py size`) | Includes Unity test framework and `bjq_mfrc522` (`v0.2.0` baseline). |
 | Driver context heap per handle | `sizeof(struct bjq_mfrc522_ctx)` (~40 bytes) | Estimated (compile-time struct size) | Allocated once in `bjq_mfrc522_init()`, freed in `bjq_mfrc522_deinit()`. Excludes `spi_device_handle_t` internal allocation inside `esp_driver_spi`. |
 | Dynamic heap during polling / UID / ISO-DEP | `0` bytes | Current behavior | All register, FIFO burst, CRC, anticollision, and ISO-DEP block frames use fixed-size stack arrays. |
 | Peak stack usage in driver calls | ~384–512 bytes (ISO-DEP 62-byte TX/RX block frames + 64-byte CRC/FIFO buffers) | Estimated | Update with FreeRTOS high-water-mark measurements during physical hardware bench testing. |
