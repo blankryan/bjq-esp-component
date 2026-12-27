@@ -17,9 +17,10 @@
 
 ## Common Hardware Checks
 
-1. **`bjq_mfrc522_read_version()` returns `0x00` or `0xFF`:**
+1. **`bjq_mfrc522_read_version()` returns `0x00` or `0xFF`, or polling logs `Transceive error: ErrorReg=0xFF` after `VersionReg=0x92`:**
    - Expected values are `0x91` (MFRC522 v1.0), `0x92` (MFRC522 v2.0), or `0x88` (FM17522 clone).
    - `0x00` or `0xFF` indicates MOSI/MISO swap, disconnected CS/SCLK, missing 3.3 V power, or `RST` held low.
+   - `ErrorReg=0xFF` repeating every poll interval (even if `VersionReg=0x92` briefly succeeded at boot) indicates a **floating or broken `SDA` (`CS`) wire** (picking up 50/60 Hz hum so `MISO` tri-states to `0xFF`), a floating `RST` pin, or a `3.3V` brownout during RF TX. Verify continuity on `SDA` (`CS`) and tie `RST` firmly to `3.3V` or an active output GPIO.
 2. **Card never detected (`out_present == false`):**
    - Confirm `bjq_mfrc522_read_version()` returns a valid silicon ID first.
    - Verify the card is ISO/IEC 14443-3A (13.56 MHz, e.g., MIFARE Classic / Ultralight / NTAG / DESFire — 125 kHz EM4100 cards are not compatible).
@@ -34,4 +35,4 @@
 
 - **Current scope:** Covers SPI register I/O, native/callback/soft reset, ISO/IEC 14443-3A card detection + UID reading (`REQA`, `WUPA`, Cascade Levels 1–3 anticollision/select, `HLTA`), MIFARE Classic Crypto1 authentication + 16-byte block read/write, and ISO/IEC 14443-4 (ISO-DEP) APDU transceive (`RATS`/`ATS`, TX/RX chaining, `S(WTX)`, `R(NAK)` retries, `S(DESELECT)`). ISO-DEP data rate remains 106 kbps (PPS baud-rate negotiation and NAD addressing are not implemented). MIFARE value-block commands (`INCREMENT`/`DECREMENT`/`TRANSFER`) and Ultralight/NTAG page writes are not implemented yet.
 - **Bus interface:** SPI mode 0 only; I2C and UART interfaces of the MFRC522 chip are out of scope.
-- **Hardware testing:** Wokwi-verified on `esp32s3` (`board-esp32-s3-devkitc-1` + `board-mfrc522`, see [bench-testing.md](bench-testing.md)) and build-verified in CI across `esp32`, `esp32s3`, `esp32c3`, and `esp32c6`; physical MFRC522 RF bench testing is pending.
+- **Hardware testing:** Real-hardware verified on `esp32s3` (ESP32-S3 DevKit + blue `RFID-RC522` module, SPI2 @ 4 MHz: `VersionReg=0x92`, 26/26 physical MIFARE Classic 1K Key A auth + block 4 write/readback passes across 8 cards, and 7/7 live RF ISO-DEP `RATS`/`ATS` -> APDU -> `S(DESELECT)` passes on a `SAK=0x28` dual-mode ISO/IEC 14443-4 smartcard; see [bench-testing.md](bench-testing.md)), Wokwi-verified for `v0.2.0`, and build-verified in CI across `esp32`, `esp32s3`, `esp32c3`, and `esp32c6`. Physical MIFARE DESFire EV2/EV3 (`SAK=0x20`) RF bench verification remains pending physical DESFire card availability.

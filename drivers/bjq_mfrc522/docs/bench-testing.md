@@ -17,13 +17,46 @@ This document tracks real-hardware and Wokwi verification results for `bjq_mfrc5
 <!-- BENCH_TEST_MATRIX_START -->
 | Target SoC | Environment | Board / Setup | App | Version / Commit | Date | Status | Notes |
 |---|---|---|---|---|---|---|---|
-| `esp32` | Build-only (CI) | N/A | `examples/ + test_apps/` | `0.2.0` (`f0dc497`) | 2026-11-26 | **BUILD-ONLY** | Board unavailable on bench |
-| `esp32s3` | Wokwi | `board-esp32-s3-devkitc-1` + `board-mfrc522` | `test_apps + examples/basic` | `0.2.0` (`f0dc497`) | 2026-11-26 | **PASS** | Unity 5/5 PASS; `VersionReg=0x92`; MIFARE Classic 1K UIDs `01:02:03:04` and `11:22:33:44` read cleanly over SPI2 @ 4 MHz |
-| `esp32c3` | Build-only (CI) | N/A | `examples/ + test_apps/` | `0.2.0` (`f0dc497`) | 2026-11-26 | **BUILD-ONLY** | Board unavailable on bench |
-| `esp32c6` | Build-only (CI) | N/A | `examples/ + test_apps/` | `0.2.0` (`f0dc497`) | 2026-11-26 | **BUILD-ONLY** | Board unavailable on bench |
+| `esp32` | Build-only (CI) | N/A | `examples/ + test_apps/` | `0.3.0` (`5d9342d`) | 2026-12-27 | **BUILD-ONLY** | Board unavailable on bench |
+| `esp32s3` | Real HW | ESP32-S3 DevKit (rev v0.2) + blue RFID-RC522 (`MISO=2, MOSI=4, SCK=5, CS=6, RST=3.3V`, SPI2 @ 4 MHz) | `examples/basic` + `bjq_desfire/examples/basic` | `0.3.0` (`5d9342d`) | 2026-12-27 | **PASS** | `VersionReg=0x92`; 26/26 MIFARE Classic 1K (`SAK=0x08`) Key A auth + block 4 R/W passes across 8 cards; 7/7 live RF ISO-DEP (`SAK=0x28`) `RATS`/`ATS` (20 B ATS) -> APDU (`SW=6D:00`) -> `S(DESELECT)` passes (`test_apps` skipped per engineer) |
+| `esp32c3` | Build-only (CI) | N/A | `examples/ + test_apps/` | `0.3.0` (`5d9342d`) | 2026-12-27 | **BUILD-ONLY** | Board unavailable on bench |
+| `esp32c6` | Build-only (CI) | N/A | `examples/ + test_apps/` | `0.3.0` (`5d9342d`) | 2026-12-27 | **BUILD-ONLY** | Board unavailable on bench |
 <!-- BENCH_TEST_MATRIX_END -->
 
 ## Bench-Test Sessions
+
+### 2026-12-27 — `v0.3.0` (`5d9342d`) — `esp32s3` (Real HW) — PASS (`examples/basic` & Live RF ISO-DEP)
+
+- **Board / Setup:** ESP32-S3 DevKit (chip rev `v0.2`, 16 MB Winbond DIO flash, UART0 on `GPIO43/44`) + standard blue `RFID-RC522` breakout on breadboard jumpers (`MISO=GPIO2`, `MOSI=GPIO4`, `SCK=GPIO5`, `SDA/CS=GPIO6`, `RST=3.3V`, powered from DevKit `3V3`), flashed/monitored over explicitly confirmed port `COM4` @ `115200` baud
+- **App Tested:** `examples/basic` (`bjq_mfrc522_basic_example`) + live RF ISO-DEP session via `platform/bjq_desfire/examples/basic` (ESP-IDF `v6.1`); `drivers/bjq_mfrc522/test_apps` skipped on hardware per engineer confirmation
+- **Measured Size / Memory:** Total image `228,584` bytes (`Flash Code: 103,270 B`, `Flash Data: 51,064 B`, `DIRAM: 60,534 B` / `17.71%`, `IRAM: 16,384 B`); `libbjq_mfrc522.a` measured `8,772 B` total (`Flash Code .text: 8,737 B`, `Flash Data .rodata: 35 B`, `DIRAM .data/.bss: 0 B`, `IRAM: 0 B`); boot dynamic RAM available: `330 KiB + 21 KiB + 32 KiB DRAM`
+- **Captured Errors/Warnings/Panics:** Only harmless `W (245) spi_flash: Detected size(16384k) larger than the size in the binary image header(2048k)`; zero driver warnings, errors, or panics across 26 MIFARE Classic taps and 7 live ISO-DEP taps
+- **Observed Hardware Behavior:**
+  - Initially hit repeating `W (...) bjq_mfrc522: Transceive error: ErrorReg=0xFF` even when `VersionReg=0x92` succeeded once at boot; isolated via rapid SPI polling to a faulty breadboard `SDA` (`CS`) jumper wire floating at 50 Hz mains hum. Replacing the `SDA` jumper immediately resolved all errors.
+  - Across 8 distinct physical MIFARE Classic 1K cards (`SAK=0x08`, 4-byte UIDs redacted below), all 26 taps completed `REQA` -> anticollision/select -> Key A Crypto1 auth -> block 4 read -> block 4 write (`"BJQ_MFRC522_V03"`) -> readback verify -> `HLTA` + `stop_crypto()` in ~50 ms per tap.
+  - Across 7 physical taps of a dual-mode ISO/IEC 14443-4 smartcard (`SAK=0x28`, UID redacted below), `bjq_mfrc522_get_picc_type()` decoded `ISO/IEC 14443-4` (added `0x28`/`0x38` per NXP AN10833), `bjq_mfrc522_isodep_rats()` parsed its 20-byte `ATS` (`FSC=256`, `FWT=39 ms`, `SFGT=10 ms`, `CID=yes`), `bjq_mfrc522_isodep_transceive()` exchanged an I-Block APDU (`90 60 00 00 00` -> `SW=6D:00` INS not supported on non-DESFire smartcard), and `bjq_mfrc522_isodep_deselect()` completed `S(DESELECT) OK` while restoring the 25 ms timer cleanly for subsequent MIFARE Classic taps.
+  - Physical MIFARE DESFire EV2/EV3 (`SAK=0x20`) RF tap remains pending physical DESFire card availability; DESFire multi-frame `GetVersion`/chaining/`S(WTX)`/`R(NAK)` paths are covered by deterministic Unity tests in `test_apps/`.
+
+```text
+I (24) boot: ESP-IDF v6.1-dirty 2nd stage bootloader
+I (25) boot: chip revision: v0.2
+I (291) bjq_mfrc522: Initialized bjq_mfrc522 on host 1 (CS=6, clock=4000000 Hz, timeout=100 ms)
+I (291) bjq_mfrc522_example: MFRC522 VersionReg=0x92
+I (291) bjq_mfrc522_example: Polling for ISO/IEC 14443-3A cards...
+I (4761) bjq_mfrc522_example: Card detected: UID=01:93:XX:XX (4 bytes) SAK=0x08 Type=MIFARE Classic 1K
+I (4781) bjq_mfrc522_example: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+I (4811) bjq_mfrc522_example: MIFARE block 4 write/readback verified: "BJQ_MFRC522_V03"
+I (21381) bjq_mfrc522_example: Card detected: UID=83:94:XX:XX (4 bytes) SAK=0x08 Type=MIFARE Classic 1K
+I (21431) bjq_mfrc522_example: MIFARE block 4 write/readback verified: "BJQ_MFRC522_V03"
+I (283471) bjq_mfrc522_example: Card detected: UID=C3:D1:XX:XX (4 bytes) SAK=0x08 Type=MIFARE Classic 1K
+I (283521) bjq_mfrc522_example: MIFARE block 4 write/readback verified: "BJQ_MFRC522_V03"
+
+# Live RF ISO-DEP verification on same ESP32-S3 + RC522 setup (SAK=0x28 dual-mode card):
+I (16091) bjq_desfire_example: Card detected: UID=2E:16:XX:XX (4 bytes) SAK=0x28 Type=ISO/IEC 14443-4
+I (16111) bjq_desfire_example: ISO-DEP RATS/ATS OK: len=20 FSC=256 FWT=39 ms SFGT=10 ms CID=yes
+W (16321) bjq_desfire_example: DESFire GetVersion not supported/rejected (err=ESP_ERR_INVALID_RESPONSE, SW=6D:00 - expected for non-DESFire ISO-DEP cards such as e-KTP/e-Money/EMV)
+I (16331) bjq_desfire_example: ISO-DEP S(DESELECT) OK
+```
 
 ### 2026-11-26 — `v0.2.0` (`f0dc497`) — `esp32s3` (Wokwi) — PASS (`test_apps`)
 

@@ -1119,6 +1119,8 @@ bjq_mfrc522_picc_type_t bjq_mfrc522_get_picc_type(uint8_t sak)
     case 0x01U:
         return BJQ_MFRC522_PICC_TNP3XXX;
     case 0x20U:
+    case 0x28U:
+    case 0x38U:
         return BJQ_MFRC522_PICC_ISO_14443_4;
     case 0x40U:
         return BJQ_MFRC522_PICC_ISO_18092;
