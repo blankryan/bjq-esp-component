@@ -3,3 +3,5 @@ dependencies:
     version: ">=6.1.0,<7.0.0"
   bjq_desfire:
     override_path: "../../.."
+  bjq_mfrc522:
+    override_path: "../../../../../drivers/bjq_mfrc522"
